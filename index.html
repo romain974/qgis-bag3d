@@ -1,0 +1,223 @@
+<!DOCTYPE html>
+<html lang="nl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>BAG 3D Downloader — demo</title>
+<meta name="description" content="Demo van de BAG 3D Downloader QGIS-plugin: vul een Nederlandse postcode en huisnummer in en bekijk de LOD2-gebouwen uit de 3D BAG in 3D.">
+<link rel="canonical" href="https://romain974.github.io/qgis-bag3d/">
+<style>
+  body { margin: 0; background: #f8fafc; color: #0f172a; font: 16px/1.6 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
+  .wrap { max-width: 900px; margin: 0 auto; padding: 26px 20px 40px; }
+  h1 { font-size: 1.5rem; margin: 0 0 6px; }
+  .sub { color: #64748b; margin: 0 0 18px; max-width: 70ch; }
+  form { display: flex; flex-wrap: wrap; gap: 10px; align-items: flex-end; background: #fff; border: 1px solid #e2e8f0; border-radius: 12px; padding: 16px; }
+  label { display: flex; flex-direction: column; gap: 5px; font-size: .8rem; font-weight: 600; color: #64748b; }
+  input { font: inherit; padding: 10px 12px; border: 1px solid #e2e8f0; border-radius: 8px; min-width: 130px; }
+  button { font: inherit; font-weight: 650; padding: 11px 20px; border: 0; border-radius: 8px; background: #0f172a; color: #fff; cursor: pointer; }
+  button:disabled { opacity: .55; }
+  canvas { display: block; width: 100%; height: 100%; }
+  .kader { position: relative; margin-top: 18px; height: 60vh; min-height: 340px; background: #eef2f7; border: 1px solid #e2e8f0; border-radius: 12px; overflow: hidden; }
+  .status { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; text-align: center; padding: 20px; font-weight: 600; color: #64748b; background: #eef2f7; }
+  .status[hidden] { display: none; }
+  .status.fout { color: #b91c1c; }
+  .uitkomst { margin: 12px 0 0; font-size: .9rem; }
+  footer { margin-top: 26px; padding-top: 16px; border-top: 1px solid #e2e8f0; font-size: .82rem; color: #64748b; }
+  footer a { color: #0f172a; }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <h1>BAG 3D Downloader — demo</h1>
+  <p class="sub">
+    Vul een Nederlandse postcode en huisnummer in en bekijk de LOD2-gebouwen uit de 3D BAG.
+    Deze pagina is de demo van de <strong>QGIS-plugin</strong> in deze repository; de plugin
+    schrijft dezelfde gegevens als een GeoPackage die je in QGIS kunt openen.
+  </p>
+
+  <form id="zoek">
+    <label>Postcode <input id="postcode" placeholder="3813 KT" maxlength="7" required></label>
+    <label>Huisnummer <input id="huisnummer" placeholder="8" maxlength="6" required></label>
+    <button id="knop" type="submit">Toon gebouwen</button>
+  </form>
+
+  <div class="kader">
+    <canvas id="doek"></canvas>
+    <p class="status" id="status">Vul een adres in om te beginnen.</p>
+  </div>
+
+  <p class="uitkomst" id="uitkomst"></p>
+
+  <footer>
+    Geen metingen, alleen weergave van de gegevens zoals ze in de 3D BAG staan.
+    Bron: Kadaster (BAG) en 3D BAG (TU Delft), CC-BY 4.0 — naamsvermelding verplicht.
+    Gemaakt door <a href="https://dakberekenen.nl/">dakberekenen.nl</a>.
+  </footer>
+</div>
+
+<script type="importmap">
+{ "imports": {
+    "three": "https://unpkg.com/three@0.169.0/build/three.module.js",
+    "three/addons/": "https://unpkg.com/three@0.169.0/examples/jsm/"
+} }
+</script>
+
+<script type="module">
+import * as THREE from 'three'
+import { OrbitControls } from 'three/addons/controls/OrbitControls.js'
+import earcut from 'https://cdn.jsdelivr.net/npm/earcut@2.2.4/+esm'
+
+const $ = (id) => document.getElementById(id)
+const doek = $('doek'), status = $('status'), uitkomst = $('uitkomst'), knop = $('knop')
+
+const scene = new THREE.Scene()
+scene.background = new THREE.Color(0xeef2f7)
+const camera = new THREE.PerspectiveCamera(45, 1, 0.5, 8000)
+const renderer = new THREE.WebGLRenderer({ canvas: doek, antialias: true })
+renderer.setPixelRatio(Math.min(devicePixelRatio, 2))
+const controls = new OrbitControls(camera, renderer.domElement)
+controls.enableDamping = true
+controls.maxPolarAngle = Math.PI / 2.05
+scene.add(new THREE.HemisphereLight(0xffffff, 0x94a3b8, 1.6))
+const zon = new THREE.DirectionalLight(0xffffff, 1.7)
+zon.position.set(-40, 70, 30)
+scene.add(zon)
+
+new ResizeObserver(() => {
+  const b = doek.parentElement.getBoundingClientRect()
+  renderer.setSize(b.width, b.height, false)
+  camera.aspect = b.width / b.height
+  camera.updateProjectionMatrix()
+}).observe(doek.parentElement)
+
+let groep = null
+;(function teken() {
+  controls.update()
+  renderer.render(scene, camera)
+  requestAnimationFrame(teken)
+})()
+
+const haal = async (url, accept) => {
+  const r = await fetch(url, { headers: accept ? { Accept: accept } : {} })
+  if (!r.ok) throw new Error(String(r.status))
+  return r.json()
+}
+
+// Een scheef vlak plat leggen: laat de as weg die het meest loodrecht op het
+// vlak staat, en trianguleer de overige twee.
+function trianguleer(ring, vertices) {
+  const n = [0, 0, 0]
+  for (let i = 0; i < ring.length; i++) {
+    const a = vertices[ring[i]], b = vertices[ring[(i + 1) % ring.length]]
+    n[0] += (a[1] - b[1]) * (a[2] + b[2])
+    n[1] += (a[2] - b[2]) * (a[0] + b[0])
+    n[2] += (a[0] - b[0]) * (a[1] + b[1])
+  }
+  const assen = [Math.abs(n[0]), Math.abs(n[1]), Math.abs(n[2])]
+  const weg = assen.indexOf(Math.max(...assen))
+  const over = [0, 1, 2].filter((i) => i !== weg)
+  const plat = []
+  for (const idx of ring) { const v = vertices[idx]; plat.push(v[over[0]], v[over[1]]) }
+  return { driehoeken: earcut(plat, null, 2), normaal: n }
+}
+
+function bouw(features, transform) {
+  const schaal = transform.scale, verschuif = transform.translate
+  const posities = [], kleuren = []
+  const DAK = [0.78, 0.26, 0.05], GEVEL = [0.80, 0.84, 0.88], GROND = [0.58, 0.64, 0.72]
+  let n = 0
+
+  for (const feature of features) {
+    const rd = feature.vertices.map((v) => [
+      v[0] * schaal[0] + verschuif[0], v[1] * schaal[1] + verschuif[1], v[2] * schaal[2] + verschuif[2]
+    ])
+    const cx = (Math.min(...rd.map((v) => v[0])) + Math.max(...rd.map((v) => v[0]))) / 2
+    const cy = (Math.min(...rd.map((v) => v[1])) + Math.max(...rd.map((v) => v[1]))) / 2
+    const bodem = Math.min(...rd.map((v) => v[2]))
+    // RD: x = oost, y = noord, z = hoogte. In three.js is y de hoogte.
+    const lokaal = rd.map((v) => [v[0] - cx, v[2] - bodem, cy - v[1]])
+
+    for (const object of Object.values(feature.CityObjects ?? {})) {
+      if (object.type !== 'Building' && object.type !== 'BuildingPart') continue
+      for (const g of object.geometry ?? []) {
+        if (String(g.lod) !== '2.2') continue
+        const vlakken = g.type === 'Solid' ? (g.boundaries?.[0] ?? []) : (g.boundaries ?? [])
+        for (const vlak of vlakken) {
+          const ring = vlak?.[0]
+          if (!Array.isArray(ring) || ring.length < 3) continue
+          const { driehoeken, normaal } = trianguleer(ring, lokaal)
+          const horizontaal = Math.abs(normaal[1]) > Math.abs(normaal[0]) + Math.abs(normaal[2])
+          const kleur = horizontaal ? (normaal[1] > 0 ? DAK : GROND) : GEVEL
+          for (const idx of driehoeken) {
+            const v = lokaal[ring[idx]]
+            posities.push(v[0], v[1], v[2])
+            kleuren.push(kleur[0], kleur[1], kleur[2])
+          }
+          n++
+        }
+      }
+    }
+  }
+  if (!posities.length) return 0
+
+  if (groep) { scene.remove(groep); groep.traverse((o) => { o.geometry?.dispose?.(); o.material?.dispose?.() }) }
+  const geo = new THREE.BufferGeometry()
+  geo.setAttribute('position', new THREE.Float32BufferAttribute(posities, 3))
+  geo.setAttribute('color', new THREE.Float32BufferAttribute(kleuren, 3))
+  geo.computeVertexNormals()
+  // Dubbelzijdig: de ringen in CityJSON draaien niet allemaal dezelfde kant op,
+  // dus zonder dit vallen er willekeurige vlakken weg als je het model draait.
+  const mesh = new THREE.Mesh(geo, new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.DoubleSide }))
+  groep = new THREE.Group()
+  groep.add(mesh)
+  scene.add(groep)
+
+  const bb = new THREE.Box3().setFromObject(mesh)
+  const omvang = bb.getSize(new THREE.Vector3()), hart = bb.getCenter(new THREE.Vector3())
+  const afstand = Math.max(omvang.x, omvang.y, omvang.z) * 1.9
+  controls.target.copy(hart)
+  camera.position.set(hart.x - afstand * 0.7, hart.y + afstand * 0.6, hart.z + afstand * 0.7)
+  camera.near = Math.max(0.1, afstand / 100); camera.far = afstand * 40
+  camera.updateProjectionMatrix(); controls.update()
+  return n
+}
+
+$('zoek').addEventListener('submit', async (e) => {
+  e.preventDefault()
+  knop.disabled = true
+  uitkomst.textContent = ''
+  status.hidden = false
+  status.classList.remove('fout')
+  status.textContent = 'Adres opzoeken...'
+  try {
+    const q = encodeURIComponent(`postcode:${$('postcode').value.trim()} AND huisnummer:${$('huisnummer').value.trim()}`)
+    const adres = (await haal(`https://api.pdok.nl/bzk/locatieserver/search/v3_1/free?q=${q}&fq=type:adres&rows=1&fl=weergavenaam,centroide_rd`))
+      .response?.docs?.[0]
+    if (!adres) {
+      status.classList.add('fout'); status.textContent = 'Dit adres is niet gevonden.'
+      return
+    }
+    const [x, y] = adres.centroide_rd.replace('POINT(', '').replace(')', '').split(' ').map(Number)
+    const d = 60
+    const bbox = [x - d, y - d, x + d, y + d].map((v) => v.toFixed(1)).join(',')
+    status.textContent = 'Gebouwen ophalen uit de 3D BAG...'
+    const data = await haal(`https://api.3dbag.nl/collections/pand/items?bbox=${bbox}&limit=100`, 'application/geo+json')
+    if (!data.metadata?.transform || !data.features?.length) {
+      status.classList.add('fout'); status.textContent = 'Geen 3D BAG-gegevens in dit gebied.'
+      return
+    }
+    const aantal = bouw(data.features, data.metadata.transform)
+    if (!aantal) {
+      status.classList.add('fout'); status.textContent = 'Geen LOD2-geometrie gevonden.'
+      return
+    }
+    status.hidden = true
+    uitkomst.textContent = `${adres.weergavenaam} — ${data.features.length} gebouwen in beeld`
+  } catch (fout) {
+    status.classList.add('fout'); status.textContent = 'Er ging iets mis bij het ophalen.'
+    console.error(fout)
+  } finally { knop.disabled = false }
+})
+</script>
+</body>
+</html>

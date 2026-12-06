@@ -1,0 +1,35 @@
+BAG 3D Downloader — QGIS-plugin
+Copyright (C) 2026 Dakberekenen.nl
+
+This program is free software: you can redistribute it and/or modify it under
+the terms of the GNU General Public License as published by the Free Software
+Foundation, either version 2 of the License, or (at your option) any later
+version.
+
+This program is distributed in the hope that it will be useful, but WITHOUT ANY
+WARRANTY; without even the implied warranty of MERCHANTABILITY or FITNESS FOR A
+PARTICULAR PURPOSE. See the GNU General Public License for more details.
+
+You should have received a copy of the GNU General Public License along with
+this program. If not, see <https://www.gnu.org/licenses/>.
+
+SPDX-License-Identifier: GPL-2.0-or-later
+
+──────────────────────────────────────────────────────────────────────────────
+DE GEGEVENS VALLEN NIET ONDER DEZE LICENTIE
+──────────────────────────────────────────────────────────────────────────────
+
+Deze plugin haalt gegevens op uit openbare bronnen. Die gegevens houden hun
+eigen licentie:
+
+  BAG       Kadaster, Basisregistratie Adressen en Gebouwen
+  3D BAG    Kadaster en TU Delft, gebouwen in LoD 2.2 — CC-BY 4.0
+
+Bij hergebruik van die gegevens is naamsvermelding verplicht:
+
+  Kadaster (BAG) & 3D BAG (TU Delft), CC-BY 4.0
+
+Zie https://creativecommons.org/licenses/by/4.0/
+
+Deze licentie geldt voor de code van de plugin, niet voor de gegevens die de
+plugin ophaalt.
