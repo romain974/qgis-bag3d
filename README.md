@@ -4,6 +4,9 @@ Vul een Nederlandse postcode en huisnummer in, kies een straal, en deze plugin h
 **LOD2-gebouwen uit de 3D BAG** op binnen die straal. Je krijgt ze als één laag in QGIS:
 3D-polygonen (`Polygon Z`, EPSG:28992), één feature per vlak.
 
+**Plugin link:**
+https://plugins.qgis.org/plugins/bag3d_downloader
+
 **Demo (in de browser):** https://romain974.github.io/qgis-bag3d/
 
 De plugin **downloadt alleen**. Er wordt niets gemeten of berekend: de vlakken komen eruit
