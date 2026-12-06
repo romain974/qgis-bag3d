@@ -66,6 +66,7 @@
 import * as THREE from 'three'
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js'
 import earcut from 'https://cdn.jsdelivr.net/npm/earcut@2.2.4/+esm'
+import { bouwMesh } from './bag3d_mesh.mjs'
 
 const $ = (id) => document.getElementById(id)
 const doek = $('doek'), status = $('status'), uitkomst = $('uitkomst'), knop = $('knop')
@@ -103,61 +104,13 @@ const haal = async (url, accept) => {
   return r.json()
 }
 
-// Een scheef vlak plat leggen: laat de as weg die het meest loodrecht op het
-// vlak staat, en trianguleer de overige twee.
-function trianguleer(ring, vertices) {
-  const n = [0, 0, 0]
-  for (let i = 0; i < ring.length; i++) {
-    const a = vertices[ring[i]], b = vertices[ring[(i + 1) % ring.length]]
-    n[0] += (a[1] - b[1]) * (a[2] + b[2])
-    n[1] += (a[2] - b[2]) * (a[0] + b[0])
-    n[2] += (a[0] - b[0]) * (a[1] + b[1])
-  }
-  const assen = [Math.abs(n[0]), Math.abs(n[1]), Math.abs(n[2])]
-  const weg = assen.indexOf(Math.max(...assen))
-  const over = [0, 1, 2].filter((i) => i !== weg)
-  const plat = []
-  for (const idx of ring) { const v = vertices[idx]; plat.push(v[over[0]], v[over[1]]) }
-  return { driehoeken: earcut(plat, null, 2), normaal: n }
-}
-
+// De triangulatie staat in bag3d_mesh.mjs, zodat test_mesh.mjs exact dezelfde
+// code met echte panden kan natrekken. Twee dingen die daar goed gaan en hier
+// eerder fout gingen: de ring moet tegen de klok in naar earcut (anders komen er
+// driehoeken uit die de andere kant op kijken) en de winding wordt daarna per
+// driehoek gelijkgetrokken met de normaal van het vlak.
 function bouw(features, transform) {
-  const schaal = transform.scale, verschuif = transform.translate
-  const posities = [], kleuren = []
-  const DAK = [0.78, 0.26, 0.05], GEVEL = [0.80, 0.84, 0.88], GROND = [0.58, 0.64, 0.72]
-  let n = 0
-
-  for (const feature of features) {
-    const rd = feature.vertices.map((v) => [
-      v[0] * schaal[0] + verschuif[0], v[1] * schaal[1] + verschuif[1], v[2] * schaal[2] + verschuif[2]
-    ])
-    const cx = (Math.min(...rd.map((v) => v[0])) + Math.max(...rd.map((v) => v[0]))) / 2
-    const cy = (Math.min(...rd.map((v) => v[1])) + Math.max(...rd.map((v) => v[1]))) / 2
-    const bodem = Math.min(...rd.map((v) => v[2]))
-    // RD: x = oost, y = noord, z = hoogte. In three.js is y de hoogte.
-    const lokaal = rd.map((v) => [v[0] - cx, v[2] - bodem, cy - v[1]])
-
-    for (const object of Object.values(feature.CityObjects ?? {})) {
-      if (object.type !== 'Building' && object.type !== 'BuildingPart') continue
-      for (const g of object.geometry ?? []) {
-        if (String(g.lod) !== '2.2') continue
-        const vlakken = g.type === 'Solid' ? (g.boundaries?.[0] ?? []) : (g.boundaries ?? [])
-        for (const vlak of vlakken) {
-          const ring = vlak?.[0]
-          if (!Array.isArray(ring) || ring.length < 3) continue
-          const { driehoeken, normaal } = trianguleer(ring, lokaal)
-          const horizontaal = Math.abs(normaal[1]) > Math.abs(normaal[0]) + Math.abs(normaal[2])
-          const kleur = horizontaal ? (normaal[1] > 0 ? DAK : GROND) : GEVEL
-          for (const idx of driehoeken) {
-            const v = lokaal[ring[idx]]
-            posities.push(v[0], v[1], v[2])
-            kleuren.push(kleur[0], kleur[1], kleur[2])
-          }
-          n++
-        }
-      }
-    }
-  }
+  const { posities, kleuren, aantalVlakken } = bouwMesh(features, transform, earcut)
   if (!posities.length) return 0
 
   if (groep) { scene.remove(groep); groep.traverse((o) => { o.geometry?.dispose?.(); o.material?.dispose?.() }) }
@@ -179,7 +132,7 @@ function bouw(features, transform) {
   camera.position.set(hart.x - afstand * 0.7, hart.y + afstand * 0.6, hart.z + afstand * 0.7)
   camera.near = Math.max(0.1, afstand / 100); camera.far = afstand * 40
   camera.updateProjectionMatrix(); controls.update()
-  return n
+  return aantalVlakken
 }
 
 $('zoek').addEventListener('submit', async (e) => {
