@@ -2,9 +2,9 @@
 name=BAG 3D Downloader
 qgisMinimumVersion=3.16
 description=Download 3D BAG buildings (LOD2) within a radius of a Dutch address, ready to view in QGIS.
-version=1.0.0
+version=1.0.1
 author=Dakberekenen.nl
-email=contact@dakberekenen.nl
+email=romain.riviere.974@gmail.com
 about=Fill in a Dutch postcode and house number, choose a radius, and this plugin downloads the LOD2 building surfaces from the 3D BAG (Kadaster and TU Delft) into a GeoPackage. The result is a 3D polygon layer (Polygon Z, EPSG:28992) with one feature per surface, so you can extrude it in QGIS or use it in any 3D workflow.<br><br>It downloads data only. Nothing is measured or calculated: the surfaces come out exactly as they are in the 3D BAG.<br><br>Data source: Kadaster (BAG) and 3D BAG (TU Delft), CC-BY 4.0. Address lookup through the PDOK Locatieserver.<br><br>Built by <a href="https://dakberekenen.nl/">dakberekenen.nl</a>, a free 3D roof scan for the Netherlands.
 tracker=https://github.com/romain974/qgis-bag3d/issues
 repository=https://github.com/romain974/qgis-bag3d
@@ -18,4 +18,4 @@ supportsQt6=True
 
 [author]
 name=Dakberekenen.nl
-email=contact@dakberekenen.nl
+email=romain.riviere.974@gmail.com
